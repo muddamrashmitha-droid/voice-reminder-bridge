@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Advanced Voice Reminder</title>
+
+  <style>
+    #alarmScreen {
+      display: none;
+      position: fixed;
+      top: 30%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #fff;
+      border: 2px solid #333;
+      padding: 20px;
+      z-index: 9999;
+      text-align: center;
+    }
+
+    button {
+      margin: 5px;
+    }
+  </style>
+</head>
+
+<body style="text-align:center; font-family:sans-serif;">
+
+<h2>⏰ Advanced Reminder App</h2>
+
+<input type="text" id="text" placeholder="Enter reminder"><br><br>
+<input type="datetime-local" id="datetime"><br><br>
+
+<button onclick="setAlarm()">Set Alarm</button>
+
+<!-- Alarm UI -->
+<div id="alarmScreen">
+  <p id="alarmText"></p>
+  <button onclick="stopAlarm()">Stop</button>
+  <button onclick="snoozeAlarm(1)">Snooze 1 min</button>
+  <button onclick="snoozeAlarm(5)">Snooze 5 min</button>
+  <button onclick="snoozeAlarm(10)">Snooze 10 min</button>
+  <button onclick="acceptAlarm()">Accept</button>
+  <button onclick="declineAlarm()">Decline</button>
+</div>
+
+<script>
+let alarms = [];
+let currentTask = "";
+let voiceLoop = null;
+
+let audio = new Audio("https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg");
+
+// 🔔 Request permission
+if ("Notification" in window) {
+  Notification.requestPermission();
+}
+
+// 🗣️ CONTINUOUS VOICE LOOP
+function startVoiceLoop(text) {
+  stopVoiceLoop();
+
+  voiceLoop = setInterval(() => {
+    let msg = new SpeechSynthesisUtterance(text);
+    msg.rate = 1;
+    msg.pitch = 1;
+
+    speechSynthesis.cancel(); // important fix
+    speechSynthesis.speak(msg);
+
+  }, 5000); // repeat every 5 seconds
+}
+
+// 🛑 STOP VOICE
+function stopVoiceLoop() {
+  if (voiceLoop) {
+    clearInterval(voiceLoop);
+    voiceLoop = null;
+  }
+  speechSynthesis.cancel();
+}
+
+// ⏰ SET ALARM
+function setAlarm() {
+  let text = document.getElementById("text").value;
+  let datetime = document.getElementById("datetime").value;
+
+  if (!text || !datetime) {
+    alert("Enter all fields");
+    return;
+  }
+
+  alarms.push({
+    time: new Date(datetime).getTime(),
+    text: text,
+    done: false
+  });
+
+  alert("Alarm Added!");
+}
+
+// 🔁 CHECK ALARMS
+setInterval(() => {
+  let now = new Date().getTime();
+
+  alarms.forEach(alarm => {
+    if (now >= alarm.time && !alarm.done) {
+      alarm.done = true;
+      triggerAlarm(alarm.text);
+    }
+  });
+}, 1000);
+
+// 🔔 TRIGGER ALARM
+function triggerAlarm(task) {
+  currentTask = task;
+
+  document.getElementById("alarmScreen").style.display = "block";
+  document.getElementById("alarmText").innerText = "Reminder: " + task;
+
+  // 🔊 PLAY SOUND ONLY ONCE
+  audio.loop = false;
+  audio.currentTime = 0;
+  audio.play();
+
+  // 🗣️ CONTINUOUS VOICE
+  startVoiceLoop("Reminder: " + task);
+
+  // 🔔 NOTIFICATION
+  if (Notification.permission === "granted") {
+    new Notification("⏰ Reminder", {
+      body: task
+    });
+  }
+}
+
+// 🛑 STOP
+function stopAlarm() {
+  audio.pause();
+  audio.currentTime = 0;
+
+  stopVoiceLoop();
+
+  document.getElementById("alarmScreen").style.display = "none";
+}
+
+// ✅ ACCEPT
+function acceptAlarm() {
+  stopAlarm();
+
+  let msg = new SpeechSynthesisUtterance("Task completed");
+  speechSynthesis.speak(msg);
+
+  alert("Task Done!");
+}
+
+// ❌ DECLINE
+function declineAlarm() {
+  stopAlarm();
+
+  let msg = new SpeechSynthesisUtterance("Task dismissed");
+  speechSynthesis.speak(msg);
+
+  alert("Task dismissed!");
+}
+
+// ⏳ SNOOZE
+function snoozeAlarm(min) {
+  stopAlarm();
+
+  let msg = new SpeechSynthesisUtterance("Snoozed for " + min + " minutes");
+  speechSynthesis.speak(msg);
+
+  setTimeout(() => {
+    triggerAlarm(currentTask);
+  }, min * 60000);
+}
+</script>
+
+</body>
+</html>
